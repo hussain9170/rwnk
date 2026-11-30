@@ -1,3 +1,4 @@
+import { isValidEmail } from '@/lib/validation'
 import { TIKTOK_CONSENT_COOKIE, TIKTOK_SETTINGS_CONSENT_VERSION, tiktokConsentId } from '@/lib/tiktok-consent'
 import { createPurchaseAccess } from '@/lib/purchase-access'
 import { publicRateLimit } from '@/lib/public-rate-limit'
@@ -10,7 +11,6 @@ import { SNAP_SOURCE_COOKIE, parseSnapAttribution } from '@/lib/snap-attribution
 
 export const dynamic = 'force-dynamic'
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const VALID_METHODS = new Set(['card', 'knet', 'apple'])
 // Pre-dynamic-languages fallback ONLY — used when book_languages doesn't
 // exist yet (migration not applied to this database). Once that table
@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
   const paymentMethod = VALID_METHODS.has(body?.paymentMethod) ? body.paymentMethod : 'card'
   const requestedLanguage = typeof body?.bookLanguage === 'string' ? body.bookLanguage.trim().toLowerCase().slice(0, 10) : ''
 
-  if (email.length > 254 || !email || !EMAIL_RE.test(email)) {
+  if (email.length > 254 || !email || !isValidEmail(email)) {
     return NextResponse.json({ error: 'صيغة البريد الإلكتروني غير صحيحة' }, { status: 400 })
   }
 
@@ -79,8 +79,8 @@ export async function POST(request: NextRequest) {
   // EVERY checkout attempt (real customers could not purchase at all until
   // the duplicate was found and removed). getSingletonRow tolerates an
   // accidental duplicate instead of taking down checkout entirely.
-  const { data: settings, error: settingsErr } = await getSingletonRow<{ product_id: string; product_price: number; product_currency: string }>(
-    sb, 'store_settings', 'product_id,product_price,product_currency'
+  const { data: settings, error: settingsErr } = await getSingletonRow<{ product_id: string; product_price: number; product_currency: string; downloads_limit: number }>(
+    sb, 'store_settings', 'product_id,product_price,product_currency,downloads_limit'
   )
   if (settingsErr || !settings) {
     console.error(`[checkout] failed to load product/price from store_settings: ${settingsErr?.message ?? 'no row found'}`)
@@ -94,6 +94,7 @@ export async function POST(request: NextRequest) {
     amount:         settings.product_price,
     currency:       settings.product_currency ?? 'KWD',
     status:         'pending',
+    downloads_limit: Number.isInteger(settings.downloads_limit) && settings.downloads_limit > 0 ? settings.downloads_limit : 5,
     payment_method: paymentMethod,
     book_language:  bookLanguage,
     policy_version: POLICY_VERSION,
@@ -116,6 +117,7 @@ export async function POST(request: NextRequest) {
   if (droppedFields.length > 0) {
     console.error(`[checkout] purchases columns not found — dropped from insert: ${droppedFields.join(', ')}. The migration in supabase/schema.sql has not been fully run against this database. RUN THE MIGRATION.`)
   }
+  if (droppedFields.includes('downloads_limit')) return NextResponse.json({ error: 'تعذّر حفظ عدد التحميلات. تواصلي مع الدعم.' }, { status: 503 })
   if (droppedFields.includes('book_language')) {
     return NextResponse.json({ error: 'تعذّر حفظ لغة الطلب. حاولي لاحقاً أو تواصلي مع الدعم.' }, { status: 503 })
   }

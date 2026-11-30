@@ -36,7 +36,11 @@ export async function GET(request: NextRequest) {
     namesByUserId = Object.fromEntries((profiles ?? []).map((p: any) => [p.id, p.full_name]).filter(([, n]: any) => n))
   }
 
-  const orders = (data ?? []).map((p: any) => ({ ...p, customer_name: namesByUserId[p.user_id] ?? null }))
+  const { data: deliveryRows } = await sb.from('purchase_email_outbox')
+    .select('purchase_id,sent_at,last_error,attempts,first_attempt_at,stopped_at').in('purchase_id', (data ?? []).map((p: any) => p.id))
+  const deliveryById = Object.fromEntries((deliveryRows ?? []).map((r: any) => [r.purchase_id, r]))
+  const { count: emailAttentionCount } = await sb.from('purchase_email_outbox').select('purchase_id', {count:'exact',head:true}).is('sent_at', null).not('last_error', 'is', null)
+  const orders = (data ?? []).map((p: any) => ({ ...p, customer_name: namesByUserId[p.user_id] ?? null, email_delivery: deliveryById[p.id] ?? null }))
 
-  return NextResponse.json({ data: orders, total: count ?? 0, page, pageSize })
+  return NextResponse.json({ emailAttentionCount: emailAttentionCount ?? 0, data: orders, total: count ?? 0, page, pageSize })
 }

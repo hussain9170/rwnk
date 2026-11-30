@@ -571,7 +571,7 @@ const emailParams = {
   let result
   try { result = await sendPurchaseConfirmationEmail(emailParams) } catch { threw = true }
   check('provider API failure never throws', threw === false)
-  check('provider API failure reports send_failed', result?.ok === false && result?.reason === 'send_failed')
+  check('provider authentication rejection is permanent', result?.ok === false && result?.reason === 'provider_rejected' && result?.retryable === false)
   globalThis.fetch = savedFetch
   if (savedKey !== undefined) process.env.RESEND_API_KEY = savedKey; else delete process.env.RESEND_API_KEY
   if (savedFrom !== undefined) process.env.EMAIL_FROM = savedFrom; else delete process.env.EMAIL_FROM

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/admin-auth'
 import { getAdminDb } from '@/lib/admin-db'
@@ -40,15 +41,14 @@ export async function POST(request: NextRequest) {
     if (mimeType !== 'application/pdf') {
       return NextResponse.json({ success: false, error: 'صيغة الملف يجب أن تكون PDF فقط' }, { status: 400 })
     }
-    if (!fileSize || fileSize > MAX_MB * 1024 * 1024) {
+    if (!Number.isSafeInteger(fileSize) || fileSize <= 0 || fileSize > MAX_MB * 1024 * 1024) {
       return NextResponse.json({ success: false, error: `الحجم الأقصى المسموح ${MAX_MB}MB` }, { status: 400 })
     }
 
     // Same path convention as the old server-proxied route: books/{code}/....
     // A timestamp suffix (not a fixed filename) means "replace" never
     // overwrites a file an earlier request may still be mid-download from.
-    const ext = fileName.split('.').pop() || 'pdf'
-    const path = `books/${languageCode}/book-pdf-${Date.now()}.${ext}`
+    const path = `books/${languageCode}/book-pdf-${randomUUID()}.pdf`
 
     const sb = getAdminDb()
     const { data, error } = await sb.storage.from(BUCKET).createSignedUploadUrl(path)

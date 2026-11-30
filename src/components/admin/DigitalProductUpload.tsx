@@ -1,4 +1,5 @@
 'use client'
+import { uploadBookPdf } from '@/lib/upload-book-pdf'
 import { useRef, useState } from 'react'
 import { C } from '@/lib/theme'
 import { IconUpload, IconFileText, IconCheck } from '@tabler/icons-react'
@@ -7,12 +8,13 @@ import { useToast } from './adminUi'
 const MAX_MB = 50
 
 interface Props {
+  languageCode: string
   flag: string
   label: string
   filePath: string | null
   version: string
   recommendedFilename: string
-  onUploaded: (filePath: string, version: string) => void
+  onUploaded: (filePath: string, version: string) => Promise<void>
 }
 
 function bumpVersion(v: string): string {
@@ -21,37 +23,7 @@ function bumpVersion(v: string): string {
   return (Math.round((n + 0.1) * 10) / 10).toFixed(1)
 }
 
-// Real byte-level upload progress requires XMLHttpRequest — fetch() has no
-// upload-progress event at all (its ReadableStream-based body only reports
-// download progress). This is the one upload in the admin panel large
-// enough (up to 50MB) for progress feedback to actually matter to the
-// person watching it.
-function uploadWithProgress(file: File, kind: string, onProgress: (pct: number) => void): Promise<{ path: string }> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest()
-    const form = new FormData()
-    form.append('file', file)
-    form.append('kind', kind)
-
-    xhr.upload.addEventListener('progress', e => {
-      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100))
-    })
-    xhr.addEventListener('load', () => {
-      try {
-        const json = JSON.parse(xhr.responseText)
-        if (xhr.status >= 200 && xhr.status < 300) resolve(json)
-        else reject(new Error(json.error ?? `فشل الرفع (HTTP ${xhr.status})`))
-      } catch {
-        reject(new Error('فشل الرفع — استجابة غير صالحة من الخادم'))
-      }
-    })
-    xhr.addEventListener('error', () => reject(new Error('فشل الرفع — تحققي من الاتصال')))
-    xhr.open('POST', '/api/admin/upload')
-    xhr.send(form)
-  })
-}
-
-export function DigitalProductUpload({ flag, label, filePath, version, recommendedFilename, onUploaded }: Props) {
+export function DigitalProductUpload({ languageCode, flag, label, filePath, version, recommendedFilename, onUploaded }: Props) {
   const [progress, setProgress] = useState<number | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const toast = useToast()
@@ -69,8 +41,8 @@ export function DigitalProductUpload({ flag, label, filePath, version, recommend
     }
     setProgress(0)
     try {
-      const { path } = await uploadWithProgress(file, 'product-pdf', setProgress)
-      onUploaded(path, bumpVersion(version))
+      const { path } = await uploadBookPdf(file, languageCode, setProgress)
+      await onUploaded(path, bumpVersion(version))
       toast.push('success', `تم رفع ${label} بنجاح`)
     } catch (e: any) {
       toast.push('error', e.message ?? 'حدث خطأ أثناء الرفع')

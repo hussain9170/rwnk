@@ -1,3 +1,4 @@
+import { isValidEmail } from './validation.ts'
 // Purchase confirmation email — sent once, right after a purchase transitions
 // to 'completed' (see /api/payment/callback). Deliberately provider-light:
 // a single fetch() call to Resend's HTTP API rather than an SDK dependency,
@@ -51,7 +52,9 @@ export interface PurchaseEmailParams {
 
 export interface SendEmailResult {
   ok: boolean
-  reason?: 'not_configured' | 'send_failed'
+  reason?: 'not_configured' | 'send_failed' | 'invalid_email' | 'provider_rejected'
+  retryable?: boolean
+  providerId?: string
 }
 
 // Escapes the handful of fields that originate from customer-supplied
@@ -312,6 +315,7 @@ function buildEmailHtml(p: PurchaseEmailParams): string {
 // never silently fail" means in practice: not that sending can't fail, but
 // that a failure is always visible and never mistaken for success.
 async function sendResendEmail(logLabel: string, apiKey: string, from: string, to: string, subject: string, html: string, idempotencyKey?: string): Promise<SendEmailResult> {
+  if (!isValidEmail(to)) return { ok: false, reason: 'invalid_email', retryable: false }
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       const res = await fetch('https://api.resend.com/emails', {
@@ -323,14 +327,16 @@ async function sendResendEmail(logLabel: string, apiKey: string, from: string, t
       const bodyText = await res.text()
       if (res.ok) {
         console.log(`[email] ${logLabel} accepted by provider${attempt > 1 ? ` (succeeded on retry ${attempt})` : ''}`)
-        return { ok: true }
+        let providerId: string | undefined
+        try { providerId = JSON.parse(bodyText).id } catch { /* accepted response may omit an ID */ }
+        return { ok: true, providerId }
       }
       const retryable = res.status >= 500 || res.status === 429
       console.error(`[email] ${logLabel} failed — HTTP ${res.status}: [provider response redacted]${retryable && attempt === 1 ? ' — retrying once' : ''}`)
-      if (!retryable || attempt === 2) return { ok: false, reason: 'send_failed' }
+      if (!retryable || attempt === 2) return { ok: false, reason: retryable ? 'send_failed' : 'provider_rejected', retryable }
     } catch (err: any) {
       console.error(`[email] ${logLabel} threw: ${err?.message ?? err}${attempt === 1 ? ' — retrying once' : ''}`)
-      if (attempt === 2) return { ok: false, reason: 'send_failed' }
+      if (attempt === 2) return { ok: false, reason: 'send_failed', retryable: true }
     }
     await new Promise(resolve => setTimeout(resolve, 800))
   }

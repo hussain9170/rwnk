@@ -51,26 +51,21 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: findErr?.message ?? 'المنتج غير موجود' }, { status: 500 })
   }
 
-  // The bilingual columns (file_path_ar/version_ar/file_path_en/version_en)
-  // may not exist yet on a database that hasn't had supabase/schema.sql §15
-  // applied. Previously this route's fallback dropped ALL of them at once
-  // and retried with ONLY legacy file_path/version — but the admin UI always
-  // PATCHes one language at a time (see ProductTab.handleDigitalFileUploaded),
-  // so a payload of just {file_path_en, version_en} had nothing left to fall
-  // back to and the save hard-failed. Concretely: uploading the English PDF
-  // from the dashboard could never succeed until the migration ran — which
-  // is very likely the real root cause of "English selected but Arabic PDF
-  // downloaded," not a bug in the language-selection flow itself. Using the
-  // shared column-by-column fallback here saves whatever CAN be saved and
-  // reports exactly what was dropped, same as store_settings.
+  // New bilingual uploads update both the legacy product fields and the
+  // download source-of-truth (book_languages) in one database transaction.
+  const languages = (['ar', 'en'] as const).filter(language => payload[`file_path_${language}`])
+  if (languages.length) {
+    if (languages.length !== 1) return NextResponse.json({error:'ارفعي واحفظي لغة واحدة في كل مرة'}, {status:400})
+    const language = languages[0]
+    const { error: saveError } = await sb.rpc('replace_product_pdf', {
+      p_product_id: existing.id, p_language: language, p_path: payload[`file_path_${language}`], p_version: payload[`version_${language}`] ?? '1.0',
+    })
+    if (saveError) return NextResponse.json({error:'تعذّر حفظ ملف اللغة. الملف السابق باقٍ؛ حاولي لاحقاً.'}, {status:503})
+    const { data, error: readError } = await getSingletonRow(sb, 'products')
+    if (readError) return NextResponse.json({error:'تم الحفظ؛ حدّثي الصفحة لمراجعة الملف'}, {status:503})
+    return NextResponse.json({data,droppedFields:[]})
+  }
   const { data, error, droppedFields } = await updateWithSchemaFallback(sb, 'products', 'id', existing.id, payload)
-  if (error) {
-    console.error(`[admin/product-file] update failed: ${error.message}${droppedFields.length ? ` (already dropped: ${droppedFields.join(', ')})` : ''}`)
-    return NextResponse.json({ error: error.message, droppedFields }, { status: 500 })
-  }
-  if (droppedFields.length > 0) {
-    console.warn(`[admin/product-file] saved, but these fields don't exist on the live database yet and were skipped: ${droppedFields.join(', ')} — run the pending migration (supabase/schema.sql §15) to enable bilingual file storage.`)
-  }
-  console.log(`[admin/product-file] update succeeded — id=${existing.id} fields=${Object.keys(payload).join(',')}`)
-  return NextResponse.json({ data, droppedFields })
+  if (error) return NextResponse.json({error:'تعذّر حفظ الملف'}, {status:503})
+  return NextResponse.json({data,droppedFields})
 }
