@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import Navbar from '@/components/layout/Navbar'
+import { startPurchasePolling } from '@/lib/purchase-poll'
+import { WHATSAPP_SUPPORT_URL } from '@/lib/whatsapp'
 import { C } from '@/lib/theme'
 import { arabicNumber } from '@/lib/display'
 import { getStoreSettings, DEFAULT_SETTINGS, type StoreSettings } from '@/lib/store-settings'
@@ -56,6 +58,8 @@ export default function SuccessPage() {
   const [pwError, setPwError]  = useState('')
   const [dlLoad, setDlLoad]    = useState(false)
   const [dlError, setDlError]  = useState('')
+  const [pollStopped, setPollStopped] = useState(false)
+  const [pollRun, setPollRun] = useState(0)
 
   useEffect(() => {
     getStoreSettings().then(s => { setSettings(s); setSettingsLoaded(true) })
@@ -85,25 +89,16 @@ export default function SuccessPage() {
   useEffect(() => {
     if (step !== 'pending' || !info?.id) return
     let cancelled = false
-    let attempts = 0
-    const maxAttempts = 15 // ~90s total at 6s apart — comfortably covers settlement lag without polling forever
-    const interval = setInterval(async () => {
-      attempts++
-      try {
-        const res = await fetch(`/api/purchase-status?purchaseId=${encodeURIComponent(info.id)}&access=${encodeURIComponent(new URLSearchParams(window.location.search).get('access') ?? '')}`)
-        const json = await res.json()
-        if (cancelled) return
-        if (res.ok && json.data?.status === 'completed') {
-          setInfo(json.data)
-          setStep('success')
-          clearInterval(interval)
-        } else if (attempts >= maxAttempts) {
-          clearInterval(interval)
-        }
-      } catch { /* transient network error — just try again on the next tick */ }
-    }, 6000)
-    return () => { cancelled = true; clearInterval(interval) }
-  }, [step, info?.id])
+    setPollStopped(false)
+    const stop = startPurchasePolling(async () => {
+      const res = await fetch(`/api/purchase-status?purchaseId=${encodeURIComponent(info.id)}&access=${encodeURIComponent(new URLSearchParams(window.location.search).get('access') ?? '')}`, { signal: AbortSignal.timeout(10000) })
+      const json = await res.json()
+      if (cancelled) return true
+      if (res.ok && json.data?.status === 'completed') { setInfo(json.data); setStep('success'); return true }
+      return false
+    }, () => { if (!cancelled) setPollStopped(true) })
+    return () => { cancelled = true; stop() }
+  }, [step, info?.id, pollRun])
 
   // GA4 purchase event — fires exactly once per purchase, and only once
   // `info.status` genuinely reads 'completed' from /api/purchase-status,
@@ -194,16 +189,20 @@ export default function SuccessPage() {
             <IconAlertTriangle size={26} color="#A32D2D" />
           </div>
           <h1 style={{ fontSize:20, fontWeight:900, marginBottom:8, color:C.text1 }}>
-            {step === 'pending' ? 'عملية الدفع لم تكتمل بعد' : 'الطلب غير موجود'}
+            {step === 'pending' ? 'بانتظار تأكيد الدفع' : 'الطلب غير موجود'}
           </h1>
           <p style={{ fontSize:13, color:C.text3, lineHeight:1.7, marginBottom:24 }}>
             {step === 'pending'
-              ? 'لم نستلم تأكيد الدفع لهذا الطلب بعد. إذا خُصم المبلغ من حسابك تواصلي معنا وسنساعدك فوراً.'
+              ? 'لا تعيدين الدفع. نتابع تأكيد الطلب؛ وإذا انخصم المبلغ وتأخر التأكيد تواصلي معانا على واتساب برقم الطلب.'
               : 'الرابط غير صالح أو قديم. سجّلي الدخول إلى مكتبتك، أو استخدمي نسيت كلمة المرور ببريد الشراء. للمساعدة: info@rwnak.net'}
           </p>
-          <Link href={step === 'not_found' ? '/login' : '/checkout'} style={{ display:'inline-block', background:C.primary, color:'#fff', fontSize:13, fontWeight:900, padding:'12px 24px', borderRadius:11, textDecoration:'none' }}>
-            {step === 'not_found' ? 'دخول العملاء واستعادة الوصول' : 'العودة لصفحة الدفع'}
-          </Link>
+          {step === 'pending' ? <div style={{display:'grid',gap:12}}>
+            <p role="status" style={{fontSize:15,lineHeight:1.8}}>{pollStopped ? 'تأخر التأكيد. تقدرين تعيدين فحص الحالة أو تتواصلين مع الدعم، بدون دفع جديد.' : 'جاري متابعة التأكيد تلقائياً…'}</p>
+            {info?.invoice_number && <p>رقم الطلب: {info.invoice_number}</p>}
+            {pollStopped && <button onClick={() => setPollRun(n => n + 1)} style={{minHeight:48,background:C.primary,color:'#fff',border:0,borderRadius:10,font:'inherit',cursor:'pointer'}}>متابعة حالة الطلب</button>}
+            <a href={WHATSAPP_SUPPORT_URL} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" style={{padding:14,color:C.primary,fontWeight:800}}>واتساب الدعم</a>
+          </div> : <Link href="/login" style={{display:'inline-block',background:C.primary,color:'#fff',padding:'12px 24px',borderRadius:11,textDecoration:'none'}}>دخول العملاء واستعادة الوصول</Link>}
+
         </div>
       </main>
     </>

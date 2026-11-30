@@ -126,7 +126,11 @@ export async function initMyFatoorah(payload: {
   }
   if (!send.IsSuccess) {
     const detail = send.ValidationErrors?.map((e: any) => `${e.Name}: ${e.Error}`).join('; ')
-    throw new Error(detail || send.Message || `MyFatoorah error (HTTP ${sendRes.status})`)
+    const error = new Error(detail || send.Message || `MyFatoorah error (HTTP ${sendRes.status})`) as Error & { safeToRetry?: boolean }
+    // Only explicit validation/auth rejection, with no invoice, proves that
+    // this final request created nothing. Never release for 5xx/timeouts.
+    error.safeToRetry = send.IsSuccess === false && !send.Data?.InvoiceId && [400, 401, 403, 422].includes(sendRes.status)
+    throw error
   }
   if (!send.Data?.InvoiceURL || !send.Data?.InvoiceId) {
     console.error('[myfatoorah/SendPayment] IsSuccess=true but Data.InvoiceURL/InvoiceId missing', JSON.stringify(send))

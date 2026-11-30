@@ -121,9 +121,9 @@ export function ProductTab() {
       if (json.droppedFields?.length > 0) {
         toast.push('error', `تحذير: لم يتم حفظ ${json.droppedFields.join(', ')} — قاعدة البيانات تحتاج تحديث (راجعي إعدادات الحساب)`)
       } else {
-        toast.push('success', 'تم رفع الملف بنجاح')
+        // The uploader reports success after this save resolves.
       }
-    } catch (e: any) { toast.push('error', e.message ?? 'حدث خطأ') }
+    } catch (e) { throw e }
   }
 
   async function addDiscount() {
@@ -232,13 +232,13 @@ export function ProductTab() {
         </p>
         <div className="admin-2col" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
           <DigitalProductUpload
-            flag="🇸🇦" label="النسخة العربية"
+            languageCode="ar" flag="🇸🇦" label="النسخة العربية"
             filePath={productFile?.file_path_ar ?? null} version={productFile?.version_ar ?? '1.0'}
             recommendedFilename="rwnk-guide-ar.pdf"
             onUploaded={(path, version) => handleDigitalFileUploaded('ar', path, version)}
           />
           <DigitalProductUpload
-            flag="🇺🇸" label="النسخة الإنجليزية"
+            languageCode="en" flag="🇺🇸" label="النسخة الإنجليزية"
             filePath={productFile?.file_path_en ?? null} version={productFile?.version_en ?? '1.0'}
             recommendedFilename="rwnk-guide-en.pdf"
             onUploaded={(path, version) => handleDigitalFileUploaded('en', path, version)}

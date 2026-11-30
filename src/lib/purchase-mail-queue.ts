@@ -9,7 +9,7 @@ export async function flushPurchaseEmails(sb: any, purchaseId?: string) {
   const { data: jobs, error } = await sb.rpc('claim_purchase_emails', { p_purchase_id: purchaseId ?? null })
   if (error) { console.error('[purchase-email] queue unavailable', error.code); return { sent: 0, error: true, available: error.code !== 'PGRST202' } }
   let sent = 0
-  for (const job of jobs ?? []) {
+  await Promise.all((jobs ?? []).map(async (job: any) => {
     try {
       let payload = job.payload as PurchaseEmailParams | null
       if (!payload) {
@@ -32,20 +32,20 @@ export async function flushPurchaseEmails(sb: any, purchaseId?: string) {
           websiteUrl: appUrl, logoUrl: settings?.logo_url ?? null, bookCoverUrl: settings?.product_image_url ?? null,
           customerName: purchase.customer_name ?? null, idempotencyKey: `purchase-confirmation-v1/${purchase.id}`,
         }
-        const { error: persistError } = await sb.from('purchase_email_outbox').update({ payload }).eq('purchase_id', job.purchase_id)
+        const { error: persistError } = await sb.from('purchase_email_outbox').update({ payload }).eq('purchase_id', job.purchase_id).eq('attempts', job.attempts).is('sent_at', null)
         if (persistError) throw new Error('payload_not_saved')
       }
       const result = await sendPurchaseConfirmationEmail(payload)
       const { error: ackError } = await sb.from('purchase_email_outbox').update(result.ok
-        ? { sent_at: new Date().toISOString(), lease_until: null, last_error: null }
-        : { lease_until: null, last_error: result.reason ?? 'send_failed', next_attempt_at: new Date(Date.now() + Math.min(3600000, 60000 * 2 ** job.attempts)).toISOString() }
-      ).eq('purchase_id', job.purchase_id)
+        ? { sent_at: new Date().toISOString(), lease_until: null, last_error: null, provider_id: result.providerId ?? null }
+        : { lease_until: null, last_error: result.reason ?? 'send_failed', stopped_at: result.retryable === false ? new Date().toISOString() : null, next_attempt_at: new Date(Date.now() + Math.min(3600000, 60000 * 2 ** job.attempts)).toISOString() }
+      ).eq('purchase_id', job.purchase_id).eq('attempts', job.attempts).is('sent_at', null)
       if (ackError) console.error('[purchase-email] acknowledgement failed', ackError.code)
       if (result.ok) sent++
     } catch {
-      await sb.from('purchase_email_outbox').update({ lease_until: null, last_error: 'preparation_failed', next_attempt_at: new Date(Date.now() + 300000).toISOString() }).eq('purchase_id', job.purchase_id)
+      await sb.from('purchase_email_outbox').update({ lease_until: null, last_error: 'preparation_failed', next_attempt_at: new Date(Date.now() + 300000).toISOString() }).eq('purchase_id', job.purchase_id).eq('attempts', job.attempts).is('sent_at', null)
       console.error('[purchase-email] preparation failed; queued for retry')
     }
-  }
+  }))
   return { sent, error: false, available: true }
 }

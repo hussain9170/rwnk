@@ -1,4 +1,5 @@
 'use client'
+import { uploadBookPdf } from '@/lib/upload-book-pdf'
 import { useEffect, useRef, useState } from 'react'
 import { C } from '@/lib/theme'
 import { supabase } from '@/lib/supabase'
@@ -47,36 +48,6 @@ function formatSize(bytes: number | null): string {
 
 function formatDate(iso: string): string {
   try { return new Date(iso).toLocaleDateString('ar-KW', { year: 'numeric', month: 'short', day: 'numeric' }) } catch { return iso }
-}
-
-// Uploads straight from the browser to Supabase Storage using a short-lived
-// signed URL, instead of proxying the PDF through /api/admin/upload (a
-// Next.js serverless function). That route works fine for the small admin
-// images it also handles, but Vercel caps a serverless function's request
-// body at ~4.5MB regardless of this feature's 50MB limit — any larger PDF
-// got rejected by Vercel's platform layer before our code ever ran, and that
-// rejection isn't JSON, which is what produced "استجابة غير صالحة من
-// الخادم". This endpoint only ever hands the server the metadata (language
-// code, file name/size/type); the bytes never pass through our server, and
-// /api/admin/book-languages/upload-url still requires an authenticated admin
-// session before it will issue a token, scoped to one path, via the
-// service-role key — the bucket stays private throughout.
-async function uploadBookPdf(file: File, languageCode: string, onProgress: (pct: number) => void): Promise<{ path: string }> {
-  onProgress(10)
-  const res = await fetch('/api/admin/book-languages/upload-url', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ languageCode, fileName: file.name, fileSize: file.size, mimeType: file.type }),
-  })
-  const prepared = await res.json().catch(() => null)
-  if (!res.ok || !prepared) throw new Error(prepared?.error ?? `فشل تحضير الرفع (HTTP ${res.status})`)
-
-  onProgress(35)
-  const { error } = await supabase.storage.from('products').uploadToSignedUrl(prepared.path, prepared.token, file, { contentType: 'application/pdf' })
-  if (error) throw new Error(error.message || 'فشل الرفع إلى التخزين')
-
-  onProgress(100)
-  return { path: prepared.path }
 }
 
 export function BookLanguagesTab() {

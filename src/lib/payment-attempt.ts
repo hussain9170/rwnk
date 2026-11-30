@@ -20,9 +20,25 @@ export async function reservePaymentAttempt(sb: any, purchaseId: string, method:
 }
 
 export async function savePaymentAttempt(sb: any, purchaseId: string, claim: string, invoiceId: string, paymentUrl: string) {
-  const { data, error } = await sb.from('purchases').update({
-    payment_ref: invoiceId,
-    transaction_details: { checkout_invoice_id: invoiceId, checkout_payment_url: paymentUrl },
-  }).eq('id', purchaseId).eq('payment_ref', claim).eq('status', 'pending').select('id').maybeSingle()
+  // A lost DB response may mean the first write already succeeded. Re-read
+  // before reporting failure, and retry this same invoice, never the provider.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { data, error } = await sb.from('purchases').update({
+      payment_ref: invoiceId,
+      transaction_details: { checkout_invoice_id: invoiceId, checkout_payment_url: paymentUrl },
+    }).eq('id', purchaseId).eq('payment_ref', claim).eq('status', 'pending').select('id').maybeSingle()
+    if (!error && data) return true
+    const { data: current } = await sb.from('purchases').select('payment_ref,transaction_details').eq('id', purchaseId).single()
+    if (current?.payment_ref === invoiceId && current.transaction_details?.checkout_invoice_id === invoiceId) return true
+    if (current?.payment_ref !== claim) return false
+  }
+  return false
+}
+
+// Only a positively rejected SendPayment request can be released. A timeout
+// or unknown response may already have created an invoice: keep that locked.
+export async function releaseRejectedPaymentAttempt(sb: any, purchaseId: string, claim: string) {
+  const { data, error } = await sb.from('purchases').update({ payment_ref: null })
+    .eq('id', purchaseId).eq('status', 'pending').eq('payment_ref', claim).select('id').maybeSingle()
   return !error && !!data
 }

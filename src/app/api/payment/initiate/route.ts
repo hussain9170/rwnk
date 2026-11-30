@@ -1,6 +1,6 @@
 import { initMyFatoorah } from '@/lib/myfatoorah-payment'
 import { isPaymentMethod } from '@/lib/payment-method'
-import { reservePaymentAttempt, savePaymentAttempt } from '@/lib/payment-attempt'
+import { reservePaymentAttempt, savePaymentAttempt, releaseRejectedPaymentAttempt } from '@/lib/payment-attempt'
 import { verifyPurchaseAccess } from '@/lib/purchase-access'
 import { publicRateLimit } from '@/lib/public-rate-limit'
 import { NextRequest, NextResponse } from 'next/server'
@@ -124,6 +124,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ paymentUrl: result.paymentUrl, invoiceId: result.invoiceId })
   } catch (err: any) {
+    if (err.safeToRetry === true) await releaseRejectedPaymentAttempt(sb, purchaseId, attempt.claim)
     console.error(`[payment/initiate] gateway error for purchase ${purchaseId}: ${err.message}`)
     return NextResponse.json({ error: 'تعذّر الاتصال ببوابة الدفع. حاولي لاحقاً أو تواصلي مع الدعم.' }, { status: 500 })
   }
