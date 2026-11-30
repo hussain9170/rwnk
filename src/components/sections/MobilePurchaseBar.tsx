@@ -1,9 +1,9 @@
 'use client'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { arabicNumber, supportWhatsapp } from '@/lib/display'
+import { arabicNumber } from '@/lib/display'
 
-export function MobilePurchaseBar({ price, whatsapp }: { price: number; whatsapp: string }) {
+export function MobilePurchaseBar({ price }: { price: number }) {
   const [visible, setVisible] = useState(false)
   useEffect(() => {
     const hero = document.getElementById('hero-buy')
@@ -24,7 +24,6 @@ export function MobilePurchaseBar({ price, whatsapp }: { price: number; whatsapp
     window.visualViewport?.addEventListener('resize', update)
     return () => { observer.disconnect(); mutations.disconnect(); document.removeEventListener('focusin', update); document.removeEventListener('focusout', update); window.visualViewport?.removeEventListener('resize', update) }
   }, [])
-  const support = supportWhatsapp(whatsapp)
   if (!visible) return null
-  return <aside className="mobile-purchase-bar" aria-label="شراء دليل رونق"><div><strong>{arabicNumber(price)} د.ك</strong><small>دفعة واحدة</small></div><Link href="/checkout" className="mobile-buy">اشتري الدليل</Link>{support && <a href={support} target="_blank" rel="noopener noreferrer" className="mobile-support" aria-label="واتساب للدعم">الدعم</a>}</aside>
+  return <aside className="mobile-purchase-bar" aria-label="شراء دليل رونق"><div><strong>{arabicNumber(price)} د.ك</strong><small>دفعة واحدة</small></div><Link href="/checkout" className="mobile-buy">اشتري الدليل</Link></aside>
 }

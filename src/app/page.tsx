@@ -268,7 +268,7 @@ export default async function HomePage() {
 
 
       </main>
-      <MobilePurchaseBar price={settings.product_price} whatsapp={settings.whatsapp} />
+      <MobilePurchaseBar price={settings.product_price} />
       <Footer settings={settings} showCta={false} />
     </div>
   )

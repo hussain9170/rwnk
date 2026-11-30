@@ -3,6 +3,7 @@ import { tajawal } from '@/lib/font'
 import GoogleAnalytics from '@/components/analytics/GoogleAnalytics'
 import MetaPixel from '@/components/analytics/MetaPixel'
 import TikTokPixel from '@/components/analytics/TikTokPixel'
+import WhatsAppSupport from '@/components/layout/WhatsAppSupport'
 import './globals.css'
 import { SITE_URL, SHARE_IMAGE, PRODUCT_NAME } from '@/lib/seo'
 
@@ -49,6 +50,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <MetaPixel />
         <TikTokPixel />
         {children}
+        <WhatsAppSupport />
       </body>
     </html>
   )
