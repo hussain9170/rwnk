@@ -1,6 +1,6 @@
 // Memory only: retry a gateway request against the same pending purchase.
 // A client timeout does not cancel server processing; initiate reserves invoices.
-export function createCheckoutSession(request: typeof fetch = fetch, gatewayTimeout = 30000) {
+export function createCheckoutSession(request: typeof fetch = fetch, gatewayTimeout = 45000) {
   let saved: { key: string; purchaseId: string; access: string } | undefined
   return async (payload: Record<string, unknown>) => {
     const key = JSON.stringify(payload)
@@ -18,7 +18,7 @@ export function createCheckoutSession(request: typeof fetch = fetch, gatewayTime
     try {
       const response = await request('/api/payment/initiate', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ purchaseId: saved.purchaseId, access: saved.access }), signal: controller.signal,
+        body: JSON.stringify({ purchaseId: saved.purchaseId, access: saved.access, ...(payload.method !== undefined ? { method: payload.method } : {}) }), signal: controller.signal,
       })
       const data = await response.json()
       if (!response.ok || !data.paymentUrl) throw new Error(data.error ?? 'تعذّر بدء عملية الدفع')

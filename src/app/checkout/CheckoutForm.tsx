@@ -14,13 +14,14 @@ import { trackTikTokCheckout, trackTikTokViewContent } from '@/lib/tiktok-client
 import { trackMetaCheckout, trackMetaViewContent } from '@/lib/meta-client'
 import { PolicyConsent } from '@/components/ui/PolicyConsent'
 import { createCheckoutSession } from '@/lib/checkout-session'
+import { canUseApplePay, type PaymentMethod } from '@/lib/payment-method'
 import { POLICY_VERSION } from '@/lib/policy-consent'
 
 const P='#6747B2',PL='#EDE8FF',T1='#1A1228',T2='#4A4060',T3='#6B617E',BR='#EDE8F5'
 const PM=[
-  {id:'card',Icon:CardBrandsIcon,label:'بطاقة ائتمان'},
-  {id:'knet',Icon:KnetIcon,label:'KNET'},
-  {id:'apple',Icon:ApplePayIcon,label:'Apple Pay'},
+  {id:'kn',Icon:KnetIcon,label:'كي نت'},
+  {id:'vm',Icon:CardBrandsIcon,label:'فيزا / ماستركارد'},
+  {id:'ap',Icon:ApplePayIcon,label:'Apple Pay'},
 ]
 
 const ERROR_MESSAGES: Record<string, string> = {
@@ -30,7 +31,11 @@ const ERROR_MESSAGES: Record<string, string> = {
 }
 
 export default function CheckoutForm({ settings, languages, initialLanguage = '' }: { settings: StoreSettings; languages: BookLanguage[]; initialLanguage?: string }) {
-  const pm = 'gateway'
+  const [pm,setPm] = useState<PaymentMethod>('kn')
+  const [applePayAvailable,setApplePayAvailable] = useState(false)
+  useEffect(() => {
+    setApplePayAvailable(canUseApplePay(window as Window & { ApplePaySession?: { canMakePayments(): boolean } }))
+  }, [])
   const [bookLanguage,setBookLanguage]=useState(languages.some(l => l.language_code === initialLanguage) ? initialLanguage : '')
   const [languageError,setLanguageError]=useState('')
   const [email,setEmail]=useState('')
@@ -89,7 +94,7 @@ export default function CheckoutForm({ settings, languages, initialLanguage = ''
     const waiting = setTimeout(() => setSlow(true), 12000)
     try {
       checkoutSession.current ??= createCheckoutSession()
-      const paymentUrl = await checkoutSession.current({ email, customerName, paymentMethod: pm, bookLanguage, expectedPrice: settings.product_price, policyAccepted, policyVersion: POLICY_VERSION })
+      const paymentUrl = await checkoutSession.current({ email, customerName, paymentMethod: pm === 'kn' ? 'knet' : pm === 'vm' ? 'card' : 'apple', method: pm, bookLanguage, expectedPrice: settings.product_price, policyAccepted, policyVersion: POLICY_VERSION })
 
       trackAddPaymentInfo(item, settings.product_currency, pm)
       window.location.href = paymentUrl
@@ -152,17 +157,19 @@ export default function CheckoutForm({ settings, languages, initialLanguage = ''
           <p style={{fontSize:14,color:T2,lineHeight:1.8,marginTop:8}}>بعد تأكيد الدفع، يوصلك رابط الدليل على بريدج. وتقدرين تدخلين مكتبتج بنفس البريد.</p>
           {error && <p id="checkout-email-error" role="alert" style={{fontSize:12,color:'#A32D2D',marginTop:8,padding:'8px 12px',background:'#FEF2F2',borderRadius:8}}>{error}</p>}
 
-          <div style={{fontSize:14,fontWeight:900,color:P,marginBottom:14}}>وسائل الدفع المتاحة</div>
-          <div className="checkout-pm-grid" aria-label="وسائل الدفع المتاحة لدى البوابة" style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:24,marginBottom:12}}>
-            {PM.map(m=>(
-              <div key={m.id}
-                style={{textAlign:'center',fontFamily:"var(--font-tajawal),'Segoe UI',Tahoma,'Geeza Pro',Arial,sans-serif"}}>
-                <div style={{display:'flex',alignItems:'center',justifyContent:'center',height:32,marginBottom:6,direction:'ltr'}}><m.Icon height={28} /></div>
-                <div style={{fontSize:12,fontWeight:700,color:T2}}>{m.label}</div>
-              </div>
-            ))}
-          </div>
-          <p style={{fontSize:14,color:T2,lineHeight:1.8}}>اختاري وسيلة الدفع في الخطوة التالية داخل بوابة الدفع.</p>
+          <fieldset className="checkout-payment-methods" disabled={loading}>
+            <legend>اختاري طريقة الدفع</legend>
+            <div className="checkout-pm-grid">
+              {PM.filter(m => m.id !== 'ap' || applePayAvailable).map(m => (
+                <label key={m.id} className="checkout-payment-option" data-selected={pm === m.id}>
+                  <input type="radio" name="method" value={m.id} checked={pm === m.id}
+                    onChange={() => setPm(m.id as PaymentMethod)} />
+                  <span className="checkout-payment-label">{m.label}</span>
+                  <span aria-hidden="true" dir="ltr"><m.Icon height={32} /></span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <div style={{display:'flex',alignItems:'center',gap:10,padding:'14px 4px',fontSize:12,color:T3,lineHeight:1.6}}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke={T3} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0}}><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
             سيتم تحويلك إلى صفحة دفع آمنة تابعة لبوابة الدفع لإدخال بيانات البطاقة — لا نقوم بتخزين بيانات بطاقتك على موقعنا.
