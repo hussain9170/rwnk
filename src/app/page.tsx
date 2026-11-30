@@ -18,6 +18,7 @@ import { arabicNumber } from '@/lib/display'
 import { PaymentMarks } from '@/components/ui/PaymentMarks'
 import { ProductFacts } from '@/components/sections/ProductFacts'
 import { GuideContents } from '@/components/sections/GuideContents'
+import { CUSTOMER_SERVICE_PHONE, WHATSAPP_SUPPORT_URL } from '@/lib/whatsapp'
 
 // Anonymous storefront HTML is shared at the CDN. Admin writes invalidate
 // this path; the time limit also refreshes changes made outside the dashboard.
@@ -61,7 +62,7 @@ export default async function HomePage() {
   return (
     <div style={{fontFamily:"var(--font-tajawal),'Segoe UI',Tahoma,'Geeza Pro',Arial,sans-serif",direction:'rtl',background:'#fff',color:T1}}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd([
-        { '@context': 'https://schema.org', '@type': 'Organization', '@id': `${SITE_URL}/#organization`, name: 'رَوْنَق', alternateName: ['رونق', 'RWNAK'], url: SITE_URL, logo: `${SITE_URL}/logo-icon.png`, email: settings.email, sameAs: [...(/^@?[a-zA-Z0-9._]+$/.test(settings.instagram) ? [`https://www.instagram.com/${settings.instagram.replace(/^@/, '')}/`] : []), 'https://www.snapchat.com/add/rwnak.official', ...(/^@?[a-zA-Z0-9_]+$/.test(settings.twitter) ? [`https://x.com/${settings.twitter.replace(/^@/, '')}`] : [])] },
+        { '@context': 'https://schema.org', '@type': 'Organization', '@id': `${SITE_URL}/#organization`, name: 'رَوْنَق', alternateName: ['رونق', 'RWNAK'], url: SITE_URL, logo: `${SITE_URL}/logo-icon.png`, email: settings.email, telephone: CUSTOMER_SERVICE_PHONE, contactPoint: { '@type': 'ContactPoint', contactType: 'customer service', telephone: CUSTOMER_SERVICE_PHONE, email: settings.email, url: WHATSAPP_SUPPORT_URL }, sameAs: [...(/^@?[a-zA-Z0-9._]+$/.test(settings.instagram) ? [`https://www.instagram.com/${settings.instagram.replace(/^@/, '')}/`] : []), 'https://www.snapchat.com/add/rwnak.official', ...(/^@?[a-zA-Z0-9_]+$/.test(settings.twitter) ? [`https://x.com/${settings.twitter.replace(/^@/, '')}`] : [])] },
         { '@context': 'https://schema.org', '@type': 'WebSite', '@id': `${SITE_URL}/#website`, name: 'رَوْنَق', alternateName: ['رونق', 'RWNAK'], url: SITE_URL, inLanguage: 'ar', publisher: { '@id': `${SITE_URL}/#organization` } },
         productJsonLd,
       ]) }} />

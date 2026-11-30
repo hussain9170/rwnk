@@ -5,7 +5,7 @@ import { BrandLogo } from '@/components/ui/BrandLogo'
 import { NewsletterSignup } from '@/components/ui/NewsletterSignup'
 import { C } from '@/lib/theme'
 import { trackWhatsAppClick } from '@/lib/gtag'
-import { WHATSAPP_SUPPORT_URL } from '@/lib/whatsapp'
+import { CUSTOMER_SERVICE_PHONE_DISPLAY, WHATSAPP_SUPPORT_URL } from '@/lib/whatsapp'
 import { DEFAULT_SETTINGS, type StoreSettings } from '@/lib/store-settings'
 import {
   IconBrandInstagram, IconBrandX, IconBrandSnapchat,
@@ -133,7 +133,7 @@ export default function Footer({ settings, showCta = true }: { settings?: StoreS
                 {title === 'الدعم' && <a href={WHATSAPP_SUPPORT_URL} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
                   aria-label="واتساب للدعم — يفتح في نافذة جديدة" onClick={() => trackWhatsAppClick('footer')}
                   style={{ display:'inline-flex', alignItems:'center', gap:6, minHeight:44, fontSize:13, color:'#fff', textDecoration:'none' }}>
-                  <IconBrandWhatsapp size={18} aria-hidden="true" />واتساب للدعم
+                  <IconBrandWhatsapp size={18} aria-hidden="true" /><span>واتساب للدعم<span dir="ltr" style={{ display:'block', marginTop:4 }}>{CUSTOMER_SERVICE_PHONE_DISPLAY}</span></span>
                 </a>}
                 {links.map(link => {
                   // Full document navigation lets the browser resolve section
