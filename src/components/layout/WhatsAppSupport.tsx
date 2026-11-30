@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { IconBrandWhatsapp } from '@tabler/icons-react'
+import { trackWhatsAppClick } from '@/lib/gtag'
+import { WHATSAPP_SUPPORT_URL } from '@/lib/whatsapp'
 
 // A plain link: no third-party widget, customer data, receipt URL or tracking query.
-const SUPPORT_URL = `https://wa.me/96557556797?text=${encodeURIComponent('هلا، عندي استفسار عن رونق')}`
 
 export default function WhatsAppSupport() {
   const pathname = usePathname()
@@ -55,7 +56,8 @@ export default function WhatsAppSupport() {
   }, [pathname, admin])
 
   if (admin) return null
-  return <a className="whatsapp-support" href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+  return <a className="whatsapp-support" href={WHATSAPP_SUPPORT_URL} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+    onClick={() => trackWhatsAppClick('floating')}
     hidden={placement.hidden} style={{ bottom: `calc(${placement.bottom}px + env(safe-area-inset-bottom))` }}
     aria-label="عندج سؤال؟ تواصلي مع رونق على واتساب — يفتح في نافذة جديدة">
     <IconBrandWhatsapp size={25} stroke={1.8} aria-hidden="true" />

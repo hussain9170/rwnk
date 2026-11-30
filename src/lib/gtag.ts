@@ -59,6 +59,25 @@ function trackEvent(name: string, params: Record<string, unknown>) {
   callGtag('event', name, params)
 }
 
+// Count link clicks, not conversations or purchases. Never send receipt/auth
+// query strings, arbitrary path segments, phone numbers or message contents.
+export function trackWhatsAppClick(placement: 'floating' | 'footer') {
+  if (typeof window === 'undefined') return
+  try {
+    const pathname = window.location.pathname
+    if (/^\/admin(?:\/|$)/.test(pathname)) return
+    const knownPage = /^\/(?:$|checkout\/?$|success\/?$|about\/?$|privacy\/?$|terms\/?$|refund\/?$|faq\/?$|library\/?$|account\/?$|login\/?$|register\/?$|reset-password\/?$|guides\/?$|guides\/(?:train-domestic-worker|home-cleaning-schedule|cleaning-checklist|train-worker-in-her-language)\/?$)/
+    const pagePath = knownPage.test(pathname) ? pathname : '/other'
+    trackEvent('whatsapp_click', {
+      link_placement: placement,
+      page_path: pagePath,
+      page_location: `${window.location.origin}${pagePath}`,
+      page_referrer: '',
+      page_title: 'رَوْنَق',
+    })
+  } catch { /* Measurement must never block opening support. */ }
+}
+
 export function trackViewItem(item: GAItem, currency: string) {
   trackEvent('view_item', { currency, value: item.price ?? 0, items: [item] })
 }
