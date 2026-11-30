@@ -4,10 +4,12 @@ import { arabicNumber } from '@/lib/display'
 import { BrandLogo } from '@/components/ui/BrandLogo'
 import { NewsletterSignup } from '@/components/ui/NewsletterSignup'
 import { C } from '@/lib/theme'
+import { trackWhatsAppClick } from '@/lib/gtag'
+import { WHATSAPP_SUPPORT_URL } from '@/lib/whatsapp'
 import { DEFAULT_SETTINGS, type StoreSettings } from '@/lib/store-settings'
 import {
   IconBrandInstagram, IconBrandX, IconBrandSnapchat,
-  IconShieldCheck, IconBolt,
+  IconShieldCheck, IconBolt, IconBrandWhatsapp,
 } from '@tabler/icons-react'
 
 function buildLinks() {
@@ -128,6 +130,11 @@ export default function Footer({ settings, showCta = true }: { settings?: StoreS
                 {title}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {title === 'الدعم' && <a href={WHATSAPP_SUPPORT_URL} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+                  aria-label="واتساب للدعم — يفتح في نافذة جديدة" onClick={() => trackWhatsAppClick('footer')}
+                  style={{ display:'inline-flex', alignItems:'center', gap:6, minHeight:44, fontSize:13, color:'#fff', textDecoration:'none' }}>
+                  <IconBrandWhatsapp size={18} aria-hidden="true" />واتساب للدعم
+                </a>}
                 {links.map(link => {
                   // Full document navigation lets the browser resolve section
                   // anchors after streamed homepage content has finished loading.
