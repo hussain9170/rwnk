@@ -162,6 +162,17 @@ table { max-width: 100%; }
   .auth-form-panel { padding: 32px 24px !important; max-height: none; }
 }
 
+/* Native radios retain keyboard/screen-reader behavior on every device. */
+.checkout-payment-methods { border: 0; padding: 0; margin: 20px 0 0; min-width: 0; }
+.checkout-payment-methods legend { font-size: 1rem; font-weight: 900; color: #4E2A84; margin-bottom: 12px; }
+.checkout-pm-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.checkout-payment-option { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px; border: 2px solid #EDE8F5; border-radius: 12px; background: #fff; cursor: pointer; }
+.checkout-payment-option[data-selected="true"] { border-color: #4E2A84; background: #F7F3FC; box-shadow: inset 4px 0 0 #54E0B5; }
+.checkout-payment-option:focus-within { outline: 3px solid #54E0B5; outline-offset: 3px; }
+.checkout-payment-option input { width: 20px; height: 20px; flex-shrink: 0; accent-color: #4E2A84; }
+.checkout-payment-label { flex: 1; min-width: 0; font-size: 1rem; font-weight: 700; color: #4E2A84; }
+.checkout-payment-methods:disabled .checkout-payment-option { opacity: .65; cursor: wait; }
+
 /* Checkout — same full-viewport split-screen problem. */
 @media (max-width: 860px) {
   .checkout-shell {

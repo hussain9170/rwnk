@@ -1086,3 +1086,8 @@ end;
 $$;
 revoke all on function public.unsubscribe_newsletter(uuid) from public, anon, authenticated;
 grant execute on function public.unsubscribe_newsletter(uuid) to service_role;
+
+-- Requested checkout method, owned by the reserved attempt on this row.
+-- Separate from payment_method, which the callback updates from the gateway.
+ALTER TABLE public.purchases ADD COLUMN IF NOT EXISTS method TEXT
+  CONSTRAINT purchases_method_check CHECK (method IN ('kn', 'vm', 'ap'));
