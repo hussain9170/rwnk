@@ -324,6 +324,14 @@ html:has(.guide-preview-dialog[open]) { overflow: hidden; }
 .purchase-access-note h2 { color:#2A1475; font-size:23px; margin-bottom:12px; }
 .purchase-access-note a { display:inline-block; margin-inline-end:20px; margin-top:14px; color:#6747B2; font-weight:700; }
 .mobile-purchase-bar { display:none; }
+.whatsapp-support { position:fixed; left:max(16px, env(safe-area-inset-left)); z-index:91; display:inline-flex; align-items:center; gap:8px; min-height:48px; padding:10px 16px; max-width:calc(100vw - 32px); border:1px solid #15803d; border-radius:999px; background:#fff; color:#2A1475; box-shadow:0 3px 14px #2A147514; font-size:15px; font-weight:700; text-decoration:none; direction:ltr; }
+.whatsapp-support svg { color:#15803d; flex-shrink:0; }
+.whatsapp-support span { direction:rtl; }
+.whatsapp-support:hover { background:#F0FDF4; }
+.whatsapp-support:focus-visible { outline:3px solid #6747B2; outline-offset:4px; }
+.whatsapp-support[hidden] { display:none; }
+body:has(.whatsapp-support) { padding-bottom:calc(84px + env(safe-area-inset-bottom)); }
+@media print { .whatsapp-support { display:none !important; } body:has(.whatsapp-support) { padding-bottom:0 !important; } }
 .weekly-planner { max-width:900px; margin:40px auto; padding:28px; color:#2A1475; line-height:1.9; background:white; }
 .weekly-planner h1 { font-size:30px; margin-block:12px; }
 .weekly-planner table { width:100%; border-collapse:collapse; margin:24px 0; }
