@@ -426,3 +426,15 @@ body:has(.whatsapp-support) { padding-bottom:calc(84px + env(safe-area-inset-bot
 .checkout-support { display:inline-flex; align-items:center; min-height:44px; padding-inline:6px; }
 .checkout-back { min-height:44px; padding-block:14px; }
 .navbar-root a { min-height:44px; display:inline-flex; align-items:center; }
+
+/* Server-rendered answers and practical reference tables. */
+.guide-answer { padding:24px; background:#E1F5EE; border-inline-start:4px solid #6747B2; border-radius:14px; }
+.guide-table-wrap { overflow-x:auto; margin-top:32px; }
+.guide-table-wrap:focus-visible { outline:3px solid #6747B2; outline-offset:4px; }
+.guide-table { width:100%; border-collapse:collapse; font-size:16px; line-height:1.8; }
+.guide-table caption { text-align:start; font-weight:800; padding-bottom:14px; color:#26215C; }
+.guide-table th,.guide-table td { text-align:start; vertical-align:top; border:1px solid #DDD6F0; padding:12px; min-width:130px; }
+.guide-table thead { background:#EDE8FF; color:#26215C; }
+.guide-table tbody th { background:#FBF8FF; }
+.guide-article h3 { font-size:20px; line-height:1.7; margin-block:22px 8px; color:#26215C; }
+.guide-article .guide-editorial-note { padding-top:24px; border-top:1px solid #DDD6F0; margin-top:32px; font-size:15px; }

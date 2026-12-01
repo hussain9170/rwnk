@@ -9,7 +9,7 @@ export const SHARE_IMAGE = { url: `${SITE_URL}/rwnak-guide-preview.png`, width: 
 export function publicMetadata(title: string, description: string, path: string): Metadata {
   const url = new URL(path, SITE_URL).toString()
   return {
-    title, description, alternates: { canonical: url },
+    title, description, robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1, 'max-video-preview': -1 } }, alternates: { canonical: url },
     openGraph: { title: `${title} | ${SITE_NAME}`, description, url, siteName: SITE_NAME, locale: 'ar_KW', type: 'website', images: [SHARE_IMAGE] },
     twitter: { card: 'summary_large_image', title: `${title} | ${SITE_NAME}`, description, images: [SHARE_IMAGE.url] },
   }
