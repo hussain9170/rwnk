@@ -11,6 +11,7 @@ import { sendPurchaseConfirmationEmail, sendAdminOrderNotification } from '@/lib
 import { getSingletonRow } from '@/lib/db-resilience'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 
 function sleep(ms: number) {
   return new Promise(resolve => setTimeout(resolve, ms))
@@ -86,12 +87,18 @@ async function checkMyFatoorah(key: string, keyType: 'InvoiceId' | 'PaymentId', 
 // 'pending' (never for a definitive 'failed' — a declined transaction
 // doesn't become paid by waiting) closes that race window instead of
 // mislabeling a payment that was seconds away from confirming.
-async function checkMyFatoorahWithRetry(key: string, keyType: 'InvoiceId' | 'PaymentId', purchaseId: string): Promise<GatewayResult> {
+async function checkMyFatoorahWithRetry(key: string, keyType: 'InvoiceId' | 'PaymentId', purchaseId: string, purchase: { amount: unknown; currency: unknown }): Promise<GatewayResult> {
   const attempts = 3
   const delayMs = 1200
   let result = await checkMyFatoorah(key, keyType, purchaseId)
-  for (let i = 1; i < attempts && result.status === 'pending'; i++) {
-    console.log(`[payment/verify] purchase ${purchaseId} still pending on attempt ${i}/${attempts - 1} retries — waiting ${delayMs}ms before re-checking (settlement lag, not a failure)`)
+  // A paid response can arrive before its money fields are consistent.
+  // Re-query the SAME invoice; never create a replacement or infer payment.
+  const needsRetry = (value: GatewayResult) => value.matchesPurchase && (
+    value.status === 'pending' || (value.status === 'completed' &&
+      !matchesMyFatoorahInvoiceAmount(value.raw, purchase))
+  )
+  for (let i = 1; i < attempts && needsRetry(result); i++) {
+    console.log(`[payment/verify] purchase ${purchaseId} not yet verified on attempt ${i}/${attempts - 1} retries — waiting ${delayMs}ms before re-checking (bounded invoice re-check)`)
     await sleep(delayMs)
     result = await checkMyFatoorah(key, keyType, purchaseId)
   }
@@ -292,7 +299,7 @@ async function verifyAndFinalize(
 
   const gatewayResult = gateway === 'tap'
     ? await checkTap(key, purchaseId)
-    : await checkMyFatoorahWithRetry(key, keyType, purchaseId)
+    : await checkMyFatoorahWithRetry(key, keyType, purchaseId, purchase)
 
   // Both GET redirects and POST webhooks reach this guard after the
   // authenticated provider lookup, before ANY completion/delivery writes.
