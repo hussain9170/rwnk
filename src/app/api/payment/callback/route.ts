@@ -5,12 +5,13 @@ import { purchaseSuccessUrl, verifyPurchaseAccess } from '@/lib/purchase-access'
 import { after, NextRequest, NextResponse } from 'next/server'
 import { flushSnapPurchases } from '@/lib/snap-capi'
 import { getSupabaseServerEnv } from '@/lib/env'
-import { deriveMyFatoorahVerdict, decideFinalize, resultStatusToDestination, extractMyFatoorahWebhookPurchaseId, type GatewayStatus } from '@/lib/payment-verify'
+import { deriveMyFatoorahVerdict, matchesMyFatoorahInvoiceAmount, decideFinalize, resultStatusToDestination, extractMyFatoorahWebhookPurchaseId, type GatewayStatus } from '@/lib/payment-verify'
 import { ensureUserLinked, mintDownloadToken } from '@/lib/payment-access'
 import { sendPurchaseConfirmationEmail, sendAdminOrderNotification } from '@/lib/email'
 import { getSingletonRow } from '@/lib/db-resilience'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 
 function sleep(ms: number) {
   return new Promise(resolve => setTimeout(resolve, ms))
@@ -59,7 +60,7 @@ async function checkMyFatoorah(key: string, keyType: 'InvoiceId' | 'PaymentId', 
   if (!res.ok) {
     console.error(`[payment/verify] MyFatoorah GetPaymentStatus HTTP ${res.status} for purchase ${purchaseId} — ${data.Message ?? 'no message'}`)
   }
-  if (!data.IsSuccess) {
+  if (!res.ok || data.IsSuccess !== true) {
     throw new Error(`MyFatoorah status check failed: ${data.Message ?? 'unknown error'}`)
   }
 
@@ -86,12 +87,18 @@ async function checkMyFatoorah(key: string, keyType: 'InvoiceId' | 'PaymentId', 
 // 'pending' (never for a definitive 'failed' — a declined transaction
 // doesn't become paid by waiting) closes that race window instead of
 // mislabeling a payment that was seconds away from confirming.
-async function checkMyFatoorahWithRetry(key: string, keyType: 'InvoiceId' | 'PaymentId', purchaseId: string): Promise<GatewayResult> {
+async function checkMyFatoorahWithRetry(key: string, keyType: 'InvoiceId' | 'PaymentId', purchaseId: string, purchase: { amount: unknown; currency: unknown }): Promise<GatewayResult> {
   const attempts = 3
   const delayMs = 1200
   let result = await checkMyFatoorah(key, keyType, purchaseId)
-  for (let i = 1; i < attempts && result.status === 'pending'; i++) {
-    console.log(`[payment/verify] purchase ${purchaseId} still pending on attempt ${i}/${attempts - 1} retries — waiting ${delayMs}ms before re-checking (settlement lag, not a failure)`)
+  // A paid response can arrive before its money fields are consistent.
+  // Re-query the SAME invoice; never create a replacement or infer payment.
+  const needsRetry = (value: GatewayResult) => value.matchesPurchase && (
+    value.status === 'pending' || (value.status === 'completed' &&
+      !matchesMyFatoorahInvoiceAmount(value.raw, purchase))
+  )
+  for (let i = 1; i < attempts && needsRetry(result); i++) {
+    console.log(`[payment/verify] purchase ${purchaseId} not yet verified on attempt ${i}/${attempts - 1} retries — waiting ${delayMs}ms before re-checking (bounded invoice re-check)`)
     await sleep(delayMs)
     result = await checkMyFatoorah(key, keyType, purchaseId)
   }
@@ -292,7 +299,16 @@ async function verifyAndFinalize(
 
   const gatewayResult = gateway === 'tap'
     ? await checkTap(key, purchaseId)
-    : await checkMyFatoorahWithRetry(key, keyType, purchaseId)
+    : await checkMyFatoorahWithRetry(key, keyType, purchaseId, purchase)
+
+  // Both GET redirects and POST webhooks reach this guard after the
+  // authenticated provider lookup, before ANY completion/delivery writes.
+  // Keep unconfirmed money pending; never tell the customer to pay again.
+  if (gateway !== 'tap' && gatewayResult.status === 'completed' &&
+      !matchesMyFatoorahInvoiceAmount(gatewayResult.raw, purchase)) {
+    console.error(`[payment/callback] invoice amount/currency could not be matched for purchase ${purchaseId}; retaining pending state`)
+    return { status: 'pending', userId: null, email: null }
+  }
 
   const decision = decideFinalize(purchase.status, gatewayResult)
 
