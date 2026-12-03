@@ -5,7 +5,7 @@ import { purchaseSuccessUrl, verifyPurchaseAccess } from '@/lib/purchase-access'
 import { after, NextRequest, NextResponse } from 'next/server'
 import { flushSnapPurchases } from '@/lib/snap-capi'
 import { getSupabaseServerEnv } from '@/lib/env'
-import { deriveMyFatoorahVerdict, decideFinalize, resultStatusToDestination, extractMyFatoorahWebhookPurchaseId, type GatewayStatus } from '@/lib/payment-verify'
+import { deriveMyFatoorahVerdict, matchesMyFatoorahInvoiceAmount, decideFinalize, resultStatusToDestination, extractMyFatoorahWebhookPurchaseId, type GatewayStatus } from '@/lib/payment-verify'
 import { ensureUserLinked, mintDownloadToken } from '@/lib/payment-access'
 import { sendPurchaseConfirmationEmail, sendAdminOrderNotification } from '@/lib/email'
 import { getSingletonRow } from '@/lib/db-resilience'
@@ -59,7 +59,7 @@ async function checkMyFatoorah(key: string, keyType: 'InvoiceId' | 'PaymentId', 
   if (!res.ok) {
     console.error(`[payment/verify] MyFatoorah GetPaymentStatus HTTP ${res.status} for purchase ${purchaseId} — ${data.Message ?? 'no message'}`)
   }
-  if (!data.IsSuccess) {
+  if (!res.ok || data.IsSuccess !== true) {
     throw new Error(`MyFatoorah status check failed: ${data.Message ?? 'unknown error'}`)
   }
 
@@ -293,6 +293,15 @@ async function verifyAndFinalize(
   const gatewayResult = gateway === 'tap'
     ? await checkTap(key, purchaseId)
     : await checkMyFatoorahWithRetry(key, keyType, purchaseId)
+
+  // Both GET redirects and POST webhooks reach this guard after the
+  // authenticated provider lookup, before ANY completion/delivery writes.
+  // Keep unconfirmed money pending; never tell the customer to pay again.
+  if (gateway !== 'tap' && gatewayResult.status === 'completed' &&
+      !matchesMyFatoorahInvoiceAmount(gatewayResult.raw, purchase)) {
+    console.error(`[payment/callback] invoice amount/currency could not be matched for purchase ${purchaseId}; retaining pending state`)
+    return { status: 'pending', userId: null, email: null }
+  }
 
   const decision = decideFinalize(purchase.status, gatewayResult)
 

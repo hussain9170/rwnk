@@ -144,3 +144,29 @@ export function extractMyFatoorahWebhookPurchaseId(body: any): string | undefine
     undefined
   )
 }
+
+// v2 GetPaymentStatus: InvoiceValue is in the merchant account's base
+// currency; InvoiceDisplayValue is e.g. "5.000 KD". This storefront creates
+// KWD invoices only. Require BOTH amounts to match the stored order in fils.
+// Never compare PaidCurrencyValue or DueDeposit: FX/fees can change them.
+// https://docs.myfatoorah.com/docs/get-payment-status
+export function matchesMyFatoorahInvoiceAmount(
+  data: { InvoiceValue?: unknown; InvoiceDisplayValue?: unknown } | null | undefined,
+  purchase: { amount?: unknown; currency?: unknown },
+): boolean {
+  const currency = typeof purchase.currency === 'string' ? purchase.currency.trim().toUpperCase() : ''
+  if (currency !== 'KWD') return false
+  const fils = (value: unknown): number | null => {
+    if (typeof value !== 'number' && typeof value !== 'string') return null
+    const text = String(value).trim()
+    if (!/^\d+(?:\.\d{1,3})?$/.test(text)) return null
+    const [whole, fraction = ''] = text.split('.')
+    const result = Number(whole) * 1000 + Number(fraction.padEnd(3, '0'))
+    return Number.isSafeInteger(result) && result > 0 ? result : null
+  }
+  const expected = fils(purchase.amount)
+  if (expected === null || fils(data?.InvoiceValue) !== expected) return false
+  if (typeof data?.InvoiceDisplayValue !== 'string') return false
+  const display = data.InvoiceDisplayValue.trim().match(/^(\d+(?:\.\d{1,3})?)\s+(KD|KWD)$/i)
+  return !!display && fils(display[1]) === expected
+}
