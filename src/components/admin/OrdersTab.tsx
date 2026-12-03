@@ -21,6 +21,7 @@ const STATUS_FILTERS = [
 export function OrdersTab() {
   const [orders, setOrders] = useState<any[]>([])
   const [total, setTotal] = useState(0)
+  const [paymentAttention, setPaymentAttention] = useState(0)
   const [emailAttention, setEmailAttention] = useState(0)
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
@@ -38,7 +39,7 @@ export function OrdersTab() {
         if (search) params.set('search', search)
         const res = await fetch(`/api/admin/orders?${params}`)
         const json = await res.json()
-        if (!cancelled && res.ok) { setOrders(json.data ?? []); setTotal(json.total ?? 0); setEmailAttention(json.emailAttentionCount ?? 0) }
+        if (!cancelled && res.ok) { setOrders(json.data ?? []); setTotal(json.total ?? 0); setEmailAttention(json.emailAttentionCount ?? 0); setPaymentAttention(json.paymentAttentionCount ?? 0) }
       } catch {}
       if (!cancelled) setLoading(false)
     }, 300) // debounce search typing
@@ -50,6 +51,7 @@ export function OrdersTab() {
   return (
     <div>
       <PageHeader title="الطلبات" subtitle={`${total} طلب`} />
+      {paymentAttention > 0 && <p role="status" style={{padding:14,background:C.errorBg,color:C.error,fontSize:15,lineHeight:1.8,borderRadius:12,marginBottom:16}}>فيه {paymentAttention} طلب ما تأكد دفعه بعد المحاولات التلقائية ويحتاج مراجعة فاتورته في ماي فاتورة. لا تطلبين من العميلة دفع جديد قبل التحقق.</p>}
       {emailAttention > 0 && <p role="status" style={{padding:14,background:C.errorBg,color:C.error,fontSize:15,lineHeight:1.8,borderRadius:12,marginBottom:16}}>فيه {emailAttention} رسالة استلام فشل إرسالها وتحتاج متابعة. افتحي تفاصيل الطلب لمراجعة حالة البريد؛ لا تعيدي تحصيل المبلغ من العميلة.</p>}
 
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
@@ -91,6 +93,7 @@ export function OrdersTab() {
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontSize: 12, fontWeight: 700, color: C.text1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{o.customer_name ?? o.email}</div>
                       {o.status === 'completed' && o.email_delivery && !o.email_delivery.sent_at && <div style={{fontSize:13,color:C.error,whiteSpace:'normal',marginTop:4}}>{deliveryLabel(o.email_delivery)}</div>}
+                      {o.status === 'pending' && o.payment_verification && <div style={{fontSize:13,color:o.payment_verification.stopped_at ? C.error : C.text3,whiteSpace:'normal',marginTop:4}}>{o.payment_verification.stopped_at ? 'التحقق التلقائي يحتاج مراجعة الإدارة' : 'إعادة التحقق من الدفع تلقائياً'}</div>}
                       {o.customer_name && <div style={{ fontSize: 10, color: C.text3 }}>{o.email}</div>}
                     </div>
                     <div style={{ fontSize: 10, color: C.text3 }}>{new Date(o.created_at).toLocaleDateString('ar-KW')}</div>
@@ -149,6 +152,7 @@ function OrderDetailModal({ order, onClose }: { order: any; onClose: () => void 
     ['مرجع المعاملة', order.payment_ref ?? '—'],
     ['تاريخ الشراء', new Date(order.created_at).toLocaleString('ar-KW')],
     ['التحميلات', `${order.downloads_used ?? 0} / ${order.downloads_limit ?? 0}`],
+    ['التحقق من الدفع', order.payment_verification ? `${order.payment_verification.attempts} محاولة — ${order.status !== 'pending' ? 'انتهت المتابعة' : order.payment_verification.stopped_at ? 'تحتاج مراجعة الإدارة' : 'متابعة تلقائية'}` : 'لا توجد متابعة معلّقة'],
     ['رسالة الاستلام', deliveryLabel(order.email_delivery)],
     ['حساب مُنشأ', order.account_created ? 'نعم' : 'لا'],
   ]

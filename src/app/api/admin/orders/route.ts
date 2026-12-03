@@ -40,7 +40,12 @@ export async function GET(request: NextRequest) {
     .select('purchase_id,sent_at,last_error,attempts,first_attempt_at,stopped_at').in('purchase_id', (data ?? []).map((p: any) => p.id))
   const deliveryById = Object.fromEntries((deliveryRows ?? []).map((r: any) => [r.purchase_id, r]))
   const { count: emailAttentionCount } = await sb.from('purchase_email_outbox').select('purchase_id', {count:'exact',head:true}).is('sent_at', null).not('last_error', 'is', null)
-  const orders = (data ?? []).map((p: any) => ({ ...p, customer_name: namesByUserId[p.user_id] ?? null, email_delivery: deliveryById[p.id] ?? null }))
+  const { data: verificationRows } = await sb.from('payment_verification_retries')
+    .select('purchase_id,attempts,checked_at,next_attempt_at,stopped_at,last_error').in('purchase_id', (data ?? []).map((p: any) => p.id))
+  const verificationById = Object.fromEntries((verificationRows ?? []).map((r: any) => [r.purchase_id, r]))
+  const { count: paymentAttentionCount } = await sb.from('payment_verification_retries')
+    .select('purchase_id,purchases!inner(status)', {count:'exact',head:true}).not('stopped_at','is',null).eq('purchases.status','pending')
+  const orders = (data ?? []).map((p: any) => ({ ...p, customer_name: namesByUserId[p.user_id] ?? null, email_delivery: deliveryById[p.id] ?? null, payment_verification: verificationById[p.id] ?? null }))
 
-  return NextResponse.json({ emailAttentionCount: emailAttentionCount ?? 0, data: orders, total: count ?? 0, page, pageSize })
+  return NextResponse.json({ paymentAttentionCount: paymentAttentionCount ?? 0, emailAttentionCount: emailAttentionCount ?? 0, data: orders, total: count ?? 0, page, pageSize })
 }
