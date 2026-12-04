@@ -1,5 +1,9 @@
 import type { PaymentMethod } from './payment-method'
 
+// Cache only method discovery, never invoices or customer/payment data. Keep
+// amount, gateway and credentials isolated; each warm instance refreshes in 60s.
+const discoveryCaches = new WeakMap<typeof fetch, Map<string, { expires: number; data: { PaymentMethods?: unknown } }>>()
+
 // Sandbox and production base URLs must never be mixed with the wrong API
 // key (a live key against apitest.myfatoorah.com — or worse, a test key
 // against api.myfatoorah.com — fails auth or, on some MyFatoorah accounts,
@@ -66,6 +70,9 @@ export async function initMyFatoorah(payload: {
   }
 
   if (payload.method) {
+    let cache = discoveryCaches.get(request)
+    if (!cache) { cache = new Map(); discoveryCaches.set(request, cache) }
+    const discoveryKey = JSON.stringify([baseUrl, apiKey, payload.amount, 'KWD'])
     // Discovery does not create a payment. Bound both optional calls together
     // so there is still time for SendPayment if discovery/execution fails.
     const signal = AbortSignal.timeout(8000)
@@ -80,7 +87,14 @@ export async function initMyFatoorah(payload: {
         if (!response.ok || json?.IsSuccess !== true) throw new Error('Gateway request failed')
         return json.Data
       }
-      const discovery = await post('InitiatePayment', { InvoiceAmount: payload.amount, CurrencyIso: 'KWD' })
+      const cached = cache.get(discoveryKey)
+      const discovery = cached && cached.expires > Date.now()
+        ? cached.data
+        : await post('InitiatePayment', { InvoiceAmount: payload.amount, CurrencyIso: 'KWD' })
+      if (Array.isArray(discovery?.PaymentMethods) && discovery.PaymentMethods.length) {
+        if (cache.size >= 32) cache.clear()
+        cache.set(discoveryKey, { data: discovery, expires: cached && cached.expires > Date.now() ? cached.expires : Date.now() + 60_000 })
+      }
       const selected = Array.isArray(discovery?.PaymentMethods) && discovery.PaymentMethods.find((m: any) =>
         typeof m?.PaymentMethodCode === 'string' && m.PaymentMethodCode.toLowerCase() === payload.method &&
         m.IsDirectPayment !== true && String(m.IsDirectPayment).toLowerCase() !== 'true' &&
@@ -94,6 +108,7 @@ export async function initMyFatoorah(payload: {
       if (executed?.IsDirectPayment === true) throw new Error('Unexpected direct payment response')
       return validateMyFatoorahPayment(executed?.PaymentURL, executed?.InvoiceId)
     } catch {
+      cache.delete(discoveryKey)
       // No card data/direct charging is used. Only the fallback URL will ever
       // reach the customer; its invoice becomes the stored verification ref.
       console.warn(`[myfatoorah] selected method ${payload.method} unavailable; falling back to SendPayment`)
