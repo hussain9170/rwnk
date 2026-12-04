@@ -49,6 +49,7 @@ export default function CheckoutForm({ settings, languages, initialLanguage = ''
   const [policyError,setPolicyError]=useState('')
   const submitting = useRef(false)
   const policyField = useRef<HTMLDivElement>(null)
+  const paymentLanguageError = useRef<HTMLParagraphElement>(null)
   const metaViewSent = useRef(false)
   const metaCheckoutSent = useRef(false)
 
@@ -74,7 +75,11 @@ export default function CheckoutForm({ settings, languages, initialLanguage = ''
   async function handlePay(){
     if (submitting.current || loading) return
     if (!languages.length) { setBanner('لا توجد نسخة جاهزة للبيع حالياً. تواصلي معنا للمساعدة.'); return }
-    if (!languages.some(l => l.language_code === bookLanguage)) { setLanguageError('اختاري لغة الدليل قبل المتابعة.'); document.querySelector<HTMLButtonElement>('.checkout-lang-grid [role="radio"]')?.focus(); return }
+    if (!languages.some(l => l.language_code === bookLanguage)) {
+      setLanguageError('ما اخترتي لغة الدليل. اختاري اللغة عشان تكملين الدفع.')
+      paymentLanguageError.current?.focus({ preventScroll: true })
+      return
+    }
     if (!email) { setError('يرجى إدخال البريد الإلكتروني'); document.getElementById('checkout-email')?.focus(); return }
     if (!isValidEmail(email)) { setError('صيغة البريد الإلكتروني غير صحيحة'); document.getElementById('checkout-email')?.focus(); return }
     if (!policyAccepted) { setPolicyError('وافقي على الشروط واطّلعي على الخصوصية قبل المتابعة.'); policyField.current?.querySelector('input')?.focus(); return }
@@ -211,9 +216,12 @@ export default function CheckoutForm({ settings, languages, initialLanguage = ''
         <p aria-live="polite" style={{fontSize:15,fontWeight:800,color:P,background:PL,borderRadius:10,padding:12,marginBottom:16}}>{bookLanguage ? `نسختج: ${languages.find(l=>l.language_code===bookLanguage)?.name_ar} فقط` : 'اختاري لغة واحدة من الخيارات أعلاه'}</p>
         <div ref={policyField}><PolicyConsent checked={policyAccepted} onChange={value => { setPolicyAccepted(value); setPolicyError('') }} purchase /></div>
         {policyError ? <p role="alert" className="consent-error">{policyError}</p> : null}
-        <button type="submit" disabled={loading || !languages.length} aria-busy={loading} style={{width:'100%',height:52,background:loading?'#8b6dd4':P,color:'#fff',border:'none',borderRadius:12,fontSize:15,fontWeight:900,cursor:loading?'wait':'pointer',fontFamily:"var(--font-tajawal),'Segoe UI',Tahoma,'Geeza Pro',Arial,sans-serif",boxShadow:'0 2px 12px rgba(103,71,178,.28)'}}>
+        <button type="submit" disabled={loading || !languages.length} aria-busy={loading} aria-describedby={languageError?'checkout-payment-language-error':undefined} style={{width:'100%',height:52,background:loading?'#8b6dd4':P,color:'#fff',border:'none',borderRadius:12,fontSize:15,fontWeight:900,cursor:loading?'wait':'pointer',fontFamily:"var(--font-tajawal),'Segoe UI',Tahoma,'Geeza Pro',Arial,sans-serif",boxShadow:'0 2px 12px rgba(103,71,178,.28)'}}>
           {loading?'جاري التحويل لبوابة الدفع...':`ادفعي الآن — ${priceLabel}`}
         </button>
+        <p ref={paymentLanguageError} id="checkout-payment-language-error" tabIndex={-1} aria-live="polite" className={languageError?'consent-error':undefined} style={{marginTop:languageError?10:0,marginBottom:0}}>
+          {languageError && <>{languageError} <button type="button" onClick={()=>document.querySelector<HTMLButtonElement>('.checkout-lang-grid [role="radio"]')?.focus()} style={{background:'none',border:0,padding:0,color:'inherit',textDecoration:'underline',font:'inherit',cursor:'pointer'}}>اختيار اللغة</button></>}
+        </p>
         <p style={{textAlign:'center',fontSize:12,color:T3,marginTop:12}}>للمساعدة: <a className="checkout-support" href={`mailto:${settings.email}`} dir="ltr" style={{color:P,textDecoration:'underline'}}>{settings.email}</a></p>
         <div style={{flex:1}}/>
         <Link className="checkout-back" href="/" style={{display:'block',textAlign:'center',fontSize:12,color:T3,marginTop:20,textDecoration:'none'}}>← العودة للرئيسية</Link>

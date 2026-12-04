@@ -89,6 +89,34 @@ const response = (Data, ok = true) => ({ ok, status: ok ? 200 : 500, json: async
   const legacyCalls=[]
   await gateway.initMyFatoorah(payload, async (url,options) => { legacyCalls.push(url); assert.equal('PaymentMethodId' in JSON.parse(options.body), false); return response({ InvoiceURL: link, InvoiceId: 123 }) })
   assert.equal(legacyCalls.length, 1); assert.equal(legacyCalls[0].endsWith('/SendPayment'), true)
+  // Warm requests skip discovery, but still create a distinct invoice. Expiry,
+  // amount changes and gateway failures must force a fresh discovery.
+  let now = 1000, discoveries = 0, executions = 0, rejectExecution = false
+  const cachedGateway = load('src/lib/myfatoorah-payment.ts', {}, { Date: { now: () => now } })
+  const cachedRequest = async (url) => {
+    if (url.endsWith('/InitiatePayment')) {
+      discoveries++
+      return response({ PaymentMethods: [{ PaymentMethodCode: 'kn', PaymentMethodId: 1, IsDirectPayment: false }] })
+    }
+    if (url.endsWith('/SendPayment')) return response({ InvoiceURL: link, InvoiceId: 999 })
+    executions++
+    if (rejectExecution) throw Error('gateway unavailable')
+    return response({ PaymentURL: link, InvoiceId: 100 + executions })
+  }
+  const cachedPay = amount => cachedGateway.initMyFatoorah({ ...payload, amount, method: 'kn' }, cachedRequest)
+  assert.equal((await cachedPay(5)).invoiceId, '101')
+  assert.equal((await cachedPay(5)).invoiceId, '102')
+  assert.equal(discoveries, 1, 'warm checkout omits one gateway round trip')
+  await cachedPay(6)
+  assert.equal(discoveries, 2, 'different amount never reuses discovery')
+  now += 60_001
+  await cachedPay(5)
+  assert.equal(discoveries, 3, 'expired metadata is refreshed')
+  rejectExecution = true
+  assert.equal((await cachedPay(5)).invoiceId, '999')
+  rejectExecution = false
+  await cachedPay(5)
+  assert.equal(discoveries, 4, 'failed execution invalidates metadata')
   // Atomic method ownership: mixed concurrent requests cannot overwrite/reuse.
   const attempt = load('src/lib/payment-attempt.ts', { 'node:crypto': require('node:crypto') })
   const row = { id:'test',status:'pending',payment_ref:null,method:null,transaction_details:null }
